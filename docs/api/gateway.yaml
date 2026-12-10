@@ -1,0 +1,273 @@
+openapi: 3.0.3
+info:
+  title: KateringKu - API Gateway (BFF)
+  version: 1.0.0
+  description: Satu-satunya pintu masuk ke luar. Memverifikasi token JWT, meneruskan identitas dan X-Trace-ID,
+    serta menyediakan endpoint komposit. Port 8000.
+servers:
+- url: http://localhost:8000
+  description: Lokal (Docker Compose)
+paths:
+  /health:
+    get:
+      summary: Pemeriksaan kesehatan
+      operationId: health
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Layanan sehat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/auth/login:
+    post:
+      summary: Masuk dan memperoleh token (akun contoh untuk prototipe)
+      operationId: login
+      tags:
+      - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Token akses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                    example: Bearer
+                  expires_in:
+                    type: integer
+                    example: 3600
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+  /v1/beranda:
+    get:
+      summary: 'Endpoint komposit: menu minggu ini, rekomendasi, dan status pesanan aktif. Memanggil layanan
+        paralel; bila sebagian gagal, mengembalikan hasil sebagian.'
+      operationId: beranda
+      tags:
+      - komposit
+      security:
+      - bearerAuth: []
+      parameters:
+      - &id001
+        $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: Ringkasan beranda
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beranda'
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+  /v1/menu:
+    get:
+      summary: 'Meneruskan ke Katalog: menu pada tanggal tertentu'
+      operationId: menuGw
+      tags:
+      - diteruskan
+      security:
+      - bearerAuth: []
+      parameters:
+      - *id001
+      - name: tanggal
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Daftar menu
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+  /v1/pesanan:
+    post:
+      summary: 'Meneruskan ke Pesanan: membuat pesanan (pelanggan_id diambil dari token)'
+      operationId: buatPesananGw
+      tags:
+      - diteruskan
+      security:
+      - bearerAuth: []
+      parameters:
+      - *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Kunci unik per operasi; permintaan ulang dengan kunci sama mengembalikan hasil semula.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - item
+              properties:
+                item:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/ItemPesanan'
+      responses:
+        '201':
+          description: Pesanan diproses
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+        '409':
+          $ref: '#/components/responses/Konflik'
+        '503':
+          $ref: '#/components/responses/TidakTersedia'
+  /v1/pesanan/{id}:
+    get:
+      summary: 'Meneruskan ke Pesanan: detail pesanan milik pengguna'
+      operationId: detailPesananGw
+      tags:
+      - diteruskan
+      security:
+      - bearerAuth: []
+      parameters:
+      - *id001
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Detail pesanan
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+components:
+  schemas:
+    Galat:
+      type: object
+      required:
+      - kode
+      - pesan
+      properties:
+        kode:
+          type: string
+          example: KUOTA_HABIS
+        pesan:
+          type: string
+          example: Kuota porsi untuk menu ini sudah habis
+        trace_id:
+          type: string
+          format: uuid
+    ItemPesanan:
+      type: object
+      required:
+      - tanggal
+      - menu_id
+      - jumlah
+      properties:
+        tanggal:
+          type: string
+          format: date
+          example: '2026-12-14'
+        menu_id:
+          type: string
+          example: menu-ayam-bakar
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 1
+    Beranda:
+      type: object
+      properties:
+        menu_minggu_ini:
+          type: array
+          items:
+            type: object
+        rekomendasi:
+          type: array
+          items:
+            type: object
+        pesanan_aktif:
+          type: array
+          items:
+            type: object
+        tidak_tersedia:
+          type: array
+          items:
+            type: string
+            enum:
+            - menu
+            - rekomendasi
+            - pesanan
+          description: Bagian yang gagal dimuat (degradasi anggun)
+  responses:
+    TidakValid:
+      description: Permintaan tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakDitemukan:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    Konflik:
+      description: Konflik keadaan (mis. kuota habis)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakTersedia:
+      description: Layanan hulu tidak tersedia atau timeout
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakBerwenang:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+  parameters:
+    TraceId:
+      name: X-Trace-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: ID pelacakan; diteruskan ke seluruh panggilan dan dicatat pada log.
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

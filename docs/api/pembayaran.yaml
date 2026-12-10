@@ -1,0 +1,225 @@
+openapi: 3.0.3
+info:
+  title: KateringKu - Layanan Pembayaran
+  version: 1.0.0
+  description: 'Memproses pembayaran (simulasi) dan pengembalian dana. Menerbitkan event: pembayaran.berhasil,
+    pembayaran.gagal, pembayaran.dikembalikan. Port 8003.'
+servers:
+- url: http://localhost:8003
+  description: Lokal (Docker Compose)
+paths:
+  /health:
+    get:
+      summary: Pemeriksaan kesehatan
+      operationId: health
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Layanan sehat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/pembayaran:
+    post:
+      summary: Memproses pembayaran untuk satu pesanan. Idempoten berdasarkan Idempotency-Key.
+      operationId: bayar
+      tags:
+      - pembayaran
+      parameters:
+      - &id001
+        $ref: '#/components/parameters/TraceId'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Kunci unik per operasi; permintaan ulang dengan kunci sama mengembalikan hasil semula.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PembayaranBaru'
+      responses:
+        '201':
+          description: Pembayaran berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaksi'
+        '402':
+          description: Pembayaran ditolak/gagal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Galat'
+        '400':
+          $ref: '#/components/responses/TidakValid'
+  /v1/pembayaran/{id}:
+    get:
+      summary: Status satu transaksi
+      operationId: detailTransaksi
+      tags:
+      - pembayaran
+      parameters:
+      - *id001
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Detail transaksi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaksi'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+  /v1/pembayaran/{id}/pengembalian:
+    post:
+      summary: Mengembalikan dana transaksi yang berhasil. Idempoten.
+      operationId: kembalikanDana
+      tags:
+      - pembayaran
+      parameters:
+      - *id001
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Dana dikembalikan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaksi'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '409':
+          description: Transaksi tidak dapat dikembalikan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Galat'
+components:
+  schemas:
+    Galat:
+      type: object
+      required:
+      - kode
+      - pesan
+      properties:
+        kode:
+          type: string
+          example: KUOTA_HABIS
+        pesan:
+          type: string
+          example: Kuota porsi untuk menu ini sudah habis
+        trace_id:
+          type: string
+          format: uuid
+    ItemPesanan:
+      type: object
+      required:
+      - tanggal
+      - menu_id
+      - jumlah
+      properties:
+        tanggal:
+          type: string
+          format: date
+          example: '2026-12-14'
+        menu_id:
+          type: string
+          example: menu-ayam-bakar
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 1
+    PembayaranBaru:
+      type: object
+      required:
+      - pesanan_id
+      - jumlah
+      properties:
+        pesanan_id:
+          type: string
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 125000
+        metode:
+          type: string
+          enum:
+          - transfer
+          - dompet_digital
+          - kartu
+          default: transfer
+    Transaksi:
+      type: object
+      properties:
+        id:
+          type: string
+        pesanan_id:
+          type: string
+        jumlah:
+          type: integer
+        status:
+          type: string
+          enum:
+          - BERHASIL
+          - GAGAL
+          - DIKEMBALIKAN
+        dibuat_pada:
+          type: string
+          format: date-time
+  responses:
+    TidakValid:
+      description: Permintaan tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakDitemukan:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    Konflik:
+      description: Konflik keadaan (mis. kuota habis)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakTersedia:
+      description: Layanan hulu tidak tersedia atau timeout
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakBerwenang:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+  parameters:
+    TraceId:
+      name: X-Trace-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: ID pelacakan; diteruskan ke seluruh panggilan dan dicatat pada log.

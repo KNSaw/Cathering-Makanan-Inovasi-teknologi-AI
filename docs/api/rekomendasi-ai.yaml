@@ -1,0 +1,163 @@
+openapi: 3.0.3
+info:
+  title: KateringKu - Layanan Rekomendasi AI
+  version: 1.0.0
+  description: Menyarankan menu sesuai riwayat pilihan pelanggan. Mengonsumsi event pesanan.dikonfirmasi
+    untuk memperbarui data. Hasil bersifat saran, bukan keputusan; Gateway menyediakan fallback bila layanan
+    ini tidak tersedia. Port 8005.
+servers:
+- url: http://localhost:8005
+  description: Lokal (Docker Compose)
+paths:
+  /health:
+    get:
+      summary: Pemeriksaan kesehatan
+      operationId: health
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Layanan sehat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/rekomendasi:
+    get:
+      summary: Rekomendasi menu untuk pelanggan pada tanggal tertentu
+      operationId: rekomendasi
+      tags:
+      - rekomendasi
+      parameters:
+      - $ref: '#/components/parameters/TraceId'
+      - name: pelanggan_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: tanggal
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 3
+          minimum: 1
+          maximum: 10
+      responses:
+        '200':
+          description: Daftar menu yang disarankan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RekomendasiHasil'
+        '400':
+          $ref: '#/components/responses/TidakValid'
+components:
+  schemas:
+    Galat:
+      type: object
+      required:
+      - kode
+      - pesan
+      properties:
+        kode:
+          type: string
+          example: KUOTA_HABIS
+        pesan:
+          type: string
+          example: Kuota porsi untuk menu ini sudah habis
+        trace_id:
+          type: string
+          format: uuid
+    ItemPesanan:
+      type: object
+      required:
+      - tanggal
+      - menu_id
+      - jumlah
+      properties:
+        tanggal:
+          type: string
+          format: date
+          example: '2026-12-14'
+        menu_id:
+          type: string
+          example: menu-ayam-bakar
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 1
+    RekomendasiHasil:
+      type: object
+      properties:
+        pelanggan_id:
+          type: string
+        tanggal:
+          type: string
+          format: date
+        metode:
+          type: string
+          example: riwayat_pilihan
+          description: Atau 'populer' bila pelanggan belum punya riwayat (cold start)
+        saran:
+          type: array
+          items:
+            type: object
+            properties:
+              menu_id:
+                type: string
+              skor:
+                type: number
+                example: 0.82
+              alasan:
+                type: string
+                example: Mirip dengan menu yang sering Anda pilih
+  responses:
+    TidakValid:
+      description: Permintaan tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakDitemukan:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    Konflik:
+      description: Konflik keadaan (mis. kuota habis)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakTersedia:
+      description: Layanan hulu tidak tersedia atau timeout
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakBerwenang:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+  parameters:
+    TraceId:
+      name: X-Trace-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: ID pelacakan; diteruskan ke seluruh panggilan dan dicatat pada log.

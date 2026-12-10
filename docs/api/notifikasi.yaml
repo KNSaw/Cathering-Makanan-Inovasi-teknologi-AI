@@ -1,0 +1,140 @@
+openapi: 3.0.3
+info:
+  title: KateringKu - Layanan Notifikasi
+  version: 1.0.0
+  description: 'Terutama konsumen event (Redis): pesanan.dikonfirmasi, pesanan.gagal, pesanan.status_berubah,
+    pembayaran.berhasil, pembayaran.gagal, pembayaran.dikembalikan. Pengiriman pesan disimulasikan dengan
+    log. Konsumen bersifat idempoten (event_id). Port 8004.'
+servers:
+- url: http://localhost:8004
+  description: Lokal (Docker Compose)
+paths:
+  /health:
+    get:
+      summary: Pemeriksaan kesehatan
+      operationId: health
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Layanan sehat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/notifikasi:
+    get:
+      summary: Riwayat notifikasi yang telah dikirim (untuk pengujian dan audit)
+      operationId: riwayatNotifikasi
+      tags:
+      - notifikasi
+      parameters:
+      - $ref: '#/components/parameters/TraceId'
+      - name: pesanan_id
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Daftar notifikasi
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notifikasi'
+components:
+  schemas:
+    Galat:
+      type: object
+      required:
+      - kode
+      - pesan
+      properties:
+        kode:
+          type: string
+          example: KUOTA_HABIS
+        pesan:
+          type: string
+          example: Kuota porsi untuk menu ini sudah habis
+        trace_id:
+          type: string
+          format: uuid
+    ItemPesanan:
+      type: object
+      required:
+      - tanggal
+      - menu_id
+      - jumlah
+      properties:
+        tanggal:
+          type: string
+          format: date
+          example: '2026-12-14'
+        menu_id:
+          type: string
+          example: menu-ayam-bakar
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 1
+    Notifikasi:
+      type: object
+      properties:
+        id:
+          type: string
+        pesanan_id:
+          type: string
+        jenis:
+          type: string
+          example: KONFIRMASI_PESANAN
+        pesan:
+          type: string
+        dikirim_pada:
+          type: string
+          format: date-time
+  responses:
+    TidakValid:
+      description: Permintaan tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakDitemukan:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    Konflik:
+      description: Konflik keadaan (mis. kuota habis)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakTersedia:
+      description: Layanan hulu tidak tersedia atau timeout
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakBerwenang:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+  parameters:
+    TraceId:
+      name: X-Trace-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: ID pelacakan; diteruskan ke seluruh panggilan dan dicatat pada log.

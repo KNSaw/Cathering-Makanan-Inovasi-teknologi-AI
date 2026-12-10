@@ -1,0 +1,336 @@
+openapi: 3.0.3
+info:
+  title: KateringKu - Layanan Katalog
+  version: 1.0.0
+  description: Memiliki data menu, jadwal menu per tanggal, dan kuota porsi harian. Port 8001.
+servers:
+- url: http://localhost:8001
+  description: Lokal (Docker Compose)
+paths:
+  /health:
+    get:
+      summary: Pemeriksaan kesehatan
+      operationId: health
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Layanan sehat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/menu:
+    get:
+      summary: Daftar menu yang tersedia pada tanggal tertentu
+      operationId: daftarMenu
+      tags:
+      - menu
+      parameters:
+      - &id001
+        $ref: '#/components/parameters/TraceId'
+      - name: tanggal
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Daftar menu beserta sisa kuota
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MenuTersedia'
+        '400':
+          $ref: '#/components/responses/TidakValid'
+    post:
+      summary: Menambah menu baru (admin)
+      operationId: tambahMenu
+      tags:
+      - menu
+      parameters: &id002
+      - *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuBaru'
+      responses:
+        '201':
+          description: Menu dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Menu'
+        '400':
+          $ref: '#/components/responses/TidakValid'
+  /v1/menu/{id}:
+    get:
+      summary: Detail satu menu
+      operationId: detailMenu
+      tags:
+      - menu
+      parameters:
+      - *id001
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Detail menu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Menu'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+  /v1/jadwal:
+    post:
+      summary: Menjadwalkan menu pada tanggal tertentu dengan kuota porsi (admin)
+      operationId: jadwalkanMenu
+      tags:
+      - menu
+      parameters: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JadwalBaru'
+      responses:
+        '201':
+          description: Jadwal dibuat
+        '400':
+          $ref: '#/components/responses/TidakValid'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+  /v1/kuota/reservasi:
+    post:
+      summary: Mereservasi kuota untuk satu pesanan (langkah Saga). Idempoten berdasarkan pesanan_id.
+      operationId: reservasiKuota
+      tags:
+      - kuota
+      parameters: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservasiRequest'
+      responses:
+        '200':
+          description: Kuota berhasil direservasi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservasiHasil'
+        '409':
+          description: Kuota tidak cukup (kode KUOTA_HABIS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Galat'
+        '400':
+          $ref: '#/components/responses/TidakValid'
+  /v1/kuota/pelepasan:
+    post:
+      summary: Melepas kuota yang sudah direservasi (transaksi kompensasi Saga). Idempoten.
+      operationId: lepasKuota
+      tags:
+      - kuota
+      parameters: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - pesanan_id
+              properties:
+                pesanan_id:
+                  type: string
+      responses:
+        '200':
+          description: Kuota dilepas (atau memang tidak ada reservasi)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservasiHasil'
+        '400':
+          $ref: '#/components/responses/TidakValid'
+components:
+  schemas:
+    Galat:
+      type: object
+      required:
+      - kode
+      - pesan
+      properties:
+        kode:
+          type: string
+          example: KUOTA_HABIS
+        pesan:
+          type: string
+          example: Kuota porsi untuk menu ini sudah habis
+        trace_id:
+          type: string
+          format: uuid
+    ItemPesanan:
+      type: object
+      required:
+      - tanggal
+      - menu_id
+      - jumlah
+      properties:
+        tanggal:
+          type: string
+          format: date
+          example: '2026-12-14'
+        menu_id:
+          type: string
+          example: menu-ayam-bakar
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 1
+    Menu:
+      type: object
+      properties:
+        id:
+          type: string
+          example: menu-ayam-bakar
+        nama:
+          type: string
+          example: Ayam Bakar Madu
+        deskripsi:
+          type: string
+        harga:
+          type: integer
+          example: 25000
+          description: Rupiah
+        kategori:
+          type: string
+          example: utama
+        alergen:
+          type: array
+          items:
+            type: string
+    MenuBaru:
+      type: object
+      required:
+      - nama
+      - harga
+      properties:
+        nama:
+          type: string
+        deskripsi:
+          type: string
+        harga:
+          type: integer
+          minimum: 0
+        kategori:
+          type: string
+        alergen:
+          type: array
+          items:
+            type: string
+    MenuTersedia:
+      allOf:
+      - $ref: '#/components/schemas/Menu'
+      - type: object
+        properties:
+          tanggal:
+            type: string
+            format: date
+          sisa_kuota:
+            type: integer
+            example: 40
+    JadwalBaru:
+      type: object
+      required:
+      - tanggal
+      - menu_id
+      - kuota
+      properties:
+        tanggal:
+          type: string
+          format: date
+        menu_id:
+          type: string
+        kuota:
+          type: integer
+          minimum: 0
+    ReservasiRequest:
+      type: object
+      required:
+      - pesanan_id
+      - item
+      properties:
+        pesanan_id:
+          type: string
+        item:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ItemPesanan'
+    ReservasiHasil:
+      type: object
+      properties:
+        pesanan_id:
+          type: string
+        status:
+          type: string
+          enum:
+          - DIRESERVASI
+          - DILEPAS
+  responses:
+    TidakValid:
+      description: Permintaan tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakDitemukan:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    Konflik:
+      description: Konflik keadaan (mis. kuota habis)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakTersedia:
+      description: Layanan hulu tidak tersedia atau timeout
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+    TidakBerwenang:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Galat'
+  parameters:
+    TraceId:
+      name: X-Trace-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: ID pelacakan; diteruskan ke seluruh panggilan dan dicatat pada log.
