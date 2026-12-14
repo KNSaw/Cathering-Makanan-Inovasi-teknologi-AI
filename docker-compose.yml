@@ -1,0 +1,115 @@
+# Menjalankan seluruh sistem: docker compose up --build
+services:
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  katalog:
+    build: ./services/katalog
+    ports: ["8001:8001"]
+    environment:
+      DB_PATH: /data/katalog.db
+      SEED_DEMO: "true"
+    volumes: ["katalog-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  pesanan:
+    build: ./services/pesanan
+    ports: ["8002:8002"]
+    environment:
+      KATALOG_URL: http://katalog:8001
+      PEMBAYARAN_URL: http://pembayaran:8003
+      REDIS_URL: redis://redis:6379/0
+      DB_PATH: /data/pesanan.db
+      HTTP_TIMEOUT: "2"
+      REKONSILIASI_DETIK: "30"
+    volumes: ["pesanan-data:/data"]
+    depends_on:
+      katalog: {condition: service_healthy}
+      pembayaran: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  pembayaran:
+    build: ./services/pembayaran
+    ports: ["8003:8003"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DB_PATH: /data/pembayaran.db
+    volumes: ["pembayaran-data:/data"]
+    depends_on:
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  notifikasi:
+    build: ./services/notifikasi
+    ports: ["8004:8004"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DB_PATH: /data/notifikasi.db
+    volumes: ["notifikasi-data:/data"]
+    depends_on:
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rekomendasi-ai:
+    build: ./services/rekomendasi-ai
+    ports: ["8005:8005"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      KATALOG_URL: http://katalog:8001
+      DB_PATH: /data/rekomendasi.db
+    volumes: ["rekomendasi-data:/data"]
+    depends_on:
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8005/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  gateway:
+    build: ./gateway
+    ports: ["8000:8000"]
+    environment:
+      KATALOG_URL: http://katalog:8001
+      PESANAN_URL: http://pesanan:8002
+      REKOMENDASI_URL: http://rekomendasi-ai:8005
+      JWT_SECRET: n7S0Z8jfkhTnSwEeOnu88-2dY3padO4Zpd8IKRoM8wM
+      PENGGUNA: "${PENGGUNA:?isi PENGGUNA pada berkas .env, salin dari .env.example}"
+    depends_on:
+      katalog: {condition: service_healthy}
+      pesanan: {condition: service_healthy}
+      rekomendasi-ai: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  katalog-data:
+  pesanan-data:
+  pembayaran-data:
+  notifikasi-data:
+  rekomendasi-data:

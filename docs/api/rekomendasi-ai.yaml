@@ -61,6 +61,63 @@ paths:
                 $ref: '#/components/schemas/RekomendasiHasil'
         '400':
           $ref: '#/components/responses/TidakValid'
+        '503':
+          $ref: '#/components/responses/TidakTersedia'
+  /v1/event:
+    post:
+      summary: 'Internal: memasukkan satu event pesanan.dikonfirmasi secara manual (uji dan demo tanpa
+        Redis). Idempoten berdasarkan event_id.'
+      operationId: terimaEvent
+      tags:
+      - operasional
+      parameters:
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - event_id
+              - tipe
+              properties:
+                event_id:
+                  type: string
+                tipe:
+                  type: string
+                  example: pesanan.dikonfirmasi
+                versi:
+                  type: integer
+                trace_id:
+                  type: string
+                data:
+                  type: object
+      responses:
+        '200':
+          description: diproses=true bila riwayat diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  diproses:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/TidakValid'
+  /metrics:
+    get:
+      summary: Metrik format Prometheus (jumlah dan durasi permintaan per rute)
+      operationId: metrics
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Teks metrik
+          content:
+            text/plain:
+              schema:
+                type: string
 components:
   schemas:
     Galat:
@@ -121,6 +178,12 @@ components:
               alasan:
                 type: string
                 example: Mirip dengan menu yang sering Anda pilih
+              nama:
+                type: string
+        versi_model:
+          type: string
+          example: aturan-statistik-1.0.0
+          description: Versi aturan/model yang menghasilkan saran (dinaikkan saat bobot atau aturan berubah)
   responses:
     TidakValid:
       description: Permintaan tidak valid

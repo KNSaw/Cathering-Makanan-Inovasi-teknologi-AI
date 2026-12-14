@@ -169,6 +169,19 @@ paths:
                 $ref: '#/components/schemas/ReservasiHasil'
         '400':
           $ref: '#/components/responses/TidakValid'
+  /metrics:
+    get:
+      summary: Metrik format Prometheus (jumlah dan durasi permintaan per rute)
+      operationId: metrics
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Teks metrik
+          content:
+            text/plain:
+              schema:
+                type: string
 components:
   schemas:
     Galat:

@@ -1,0 +1,11 @@
+{
+  "versi": "aturan-statistik-1.0.0",
+  "jenis": "aturan statistik (bukan pembelajaran mesin)",
+  "bobot_pribadi": 0.7,
+  "bobot_populer": 0.3,
+  "keterbatasan": [
+    "Hanya memakai riwayat pilihan menu dan popularitas, tanpa kategori, alergen, atau musim",
+    "Pelanggan tanpa riwayat memakai popularitas (cold start)",
+    "Data awal sangat sedikit sehingga hasil kasar"
+  ]
+}

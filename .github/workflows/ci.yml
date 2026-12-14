@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  uji:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        layanan:
+          - gateway
+          - services/katalog
+          - services/pesanan
+          - services/pembayaran
+          - services/notifikasi
+          - services/rekomendasi-ai
+    defaults:
+      run:
+        working-directory: ${{ matrix.layanan }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang dependensi
+        run: pip install -r requirements.txt -r "$GITHUB_WORKSPACE/requirements-dev.txt"
+      - name: Lint
+        run: ruff check .
+      - name: Tes
+        run: pytest
+
+  bangun-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan .env dari contoh
+        run: cp .env.example .env
+      - name: Bangun semua image
+        run: docker compose build

@@ -48,6 +48,61 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Notifikasi'
+  /v1/event:
+    post:
+      summary: 'Internal: memasukkan satu event secara manual (uji dan demo tanpa Redis). Idempoten berdasarkan
+        event_id.'
+      operationId: terimaEvent
+      tags:
+      - operasional
+      parameters:
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - event_id
+              - tipe
+              properties:
+                event_id:
+                  type: string
+                tipe:
+                  type: string
+                  example: pesanan.dikonfirmasi
+                versi:
+                  type: integer
+                trace_id:
+                  type: string
+                data:
+                  type: object
+      responses:
+        '200':
+          description: diproses=true bila notifikasi baru dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  diproses:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/TidakValid'
+  /metrics:
+    get:
+      summary: Metrik format Prometheus (jumlah dan durasi permintaan per rute)
+      operationId: metrics
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Teks metrik
+          content:
+            text/plain:
+              schema:
+                type: string
 components:
   schemas:
     Galat:

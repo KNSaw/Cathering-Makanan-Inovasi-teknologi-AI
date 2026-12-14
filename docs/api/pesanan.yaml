@@ -183,6 +183,35 @@ paths:
           $ref: '#/components/responses/TidakDitemukan'
         '409':
           $ref: '#/components/responses/Konflik'
+  /v1/rekonsiliasi:
+    post:
+      summary: 'Internal: menyelesaikan kompensasi yang tertunda dan memeriksa pembayaran yang hasilnya
+        tidak pasti (juga dijalankan berkala bila REKONSILIASI_DETIK > 0)'
+      operationId: rekonsiliasi
+      tags:
+      - operasional
+      parameters:
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: Ringkasan hasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HasilRekonsiliasi'
+  /metrics:
+    get:
+      summary: Metrik format Prometheus (jumlah dan durasi permintaan per rute)
+      operationId: metrics
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Teks metrik
+          content:
+            text/plain:
+              schema:
+                type: string
 components:
   schemas:
     Galat:
@@ -260,6 +289,17 @@ components:
         dibuat_pada:
           type: string
           format: date-time
+    HasilRekonsiliasi:
+      type: object
+      properties:
+        diperiksa:
+          type: integer
+        dana_dikembalikan:
+          type: integer
+        kuota_dilepas:
+          type: integer
+        selesai:
+          type: integer
   responses:
     TidakValid:
       description: Permintaan tidak valid

@@ -1,0 +1,46 @@
+sequenceDiagram
+    autonumber
+    actor P as Pelanggan
+    participant G as Gateway
+    participant O as Pesanan (orkestrator Saga)
+    participant K as Katalog
+    participant B as Pembayaran
+    participant N as Notifikasi
+
+    P->>G: POST /v1/pesanan (menu tiap hari)
+    G->>O: POST /v1/pesanan + Idempotency-Key + X-Trace-ID
+    O->>O: simpan pesanan, status MENUNGGU
+    O->>K: POST /v1/kuota/reservasi
+
+    alt Kuota tidak cukup
+        K-->>O: 409 KUOTA_HABIS
+        O->>O: status GAGAL (tidak ada yang dikompensasi)
+        O->>N: event pesanan.gagal
+        O-->>G: 201 pesanan GAGAL
+    else Kuota cukup
+        K-->>O: 200 DIRESERVASI
+        O->>O: status KUOTA_DIRESERVASI
+        O->>B: POST /v1/pembayaran (timeout 2 detik)
+
+        alt Pembayaran berhasil
+            B-->>O: 201 BERHASIL
+            O->>O: status TERKONFIRMASI
+            O->>N: event pesanan.dikonfirmasi
+            O-->>G: 201 pesanan TERKONFIRMASI
+        else Pembayaran ditolak
+            B-->>O: 402 GAGAL
+            O->>K: POST /v1/kuota/pelepasan (kompensasi)
+            K-->>O: 200 DILEPAS
+            O->>O: status GAGAL
+            O->>N: event pesanan.gagal
+            O-->>G: 201 pesanan GAGAL
+        else Pembayaran tidak menjawab
+            O->>B: ulangi maks 2 kali (Idempotency-Key sama)
+            Note over O,B: Jika tetap gagal, lepaskan kuota dan status GAGAL
+            O->>K: POST /v1/kuota/pelepasan (kompensasi)
+            O->>N: event pesanan.gagal
+            Note over B,O: Jika ternyata transaksi tercatat berhasil, Pembayaran menerbitkan pembayaran.berhasil dan Pesanan merekonsiliasi (pengembalian dana)
+        end
+    end
+
+    G-->>P: hasil pesanan

@@ -61,6 +61,30 @@ paths:
                 $ref: '#/components/schemas/Galat'
         '400':
           $ref: '#/components/responses/TidakValid'
+    get:
+      summary: Daftar transaksi suatu pesanan (untuk rekonsiliasi Saga saat hasil pembayaran tidak diketahui)
+      operationId: daftarTransaksi
+      tags:
+      - pembayaran
+      parameters:
+      - &id002
+        $ref: '#/components/parameters/TraceId'
+      - name: pesanan_id
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Daftar transaksi
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Transaksi'
+        '400':
+          $ref: '#/components/responses/TidakValid'
   /v1/pembayaran/{id}:
     get:
       summary: Status satu transaksi
@@ -111,6 +135,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Galat'
+  /v1/simulasi:
+    get:
+      summary: Melihat mode simulasi pembayaran
+      operationId: lihatSimulasi
+      tags:
+      - simulasi
+      parameters: &id003
+      - *id002
+      responses:
+        '200':
+          description: Mode saat ini
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Simulasi'
+    put:
+      summary: Mengatur perilaku pembayaran simulasi untuk demo dan uji ketahanan (berhasil, gagal, lambat)
+      operationId: aturSimulasi
+      tags:
+      - simulasi
+      parameters: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Simulasi'
+      responses:
+        '200':
+          description: Mode diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Simulasi'
+        '400':
+          $ref: '#/components/responses/TidakValid'
+  /metrics:
+    get:
+      summary: Metrik format Prometheus (jumlah dan durasi permintaan per rute)
+      operationId: metrics
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Teks metrik
+          content:
+            text/plain:
+              schema:
+                type: string
 components:
   schemas:
     Galat:
@@ -128,6 +201,9 @@ components:
         trace_id:
           type: string
           format: uuid
+        transaksi_id:
+          type: string
+          description: 'Hanya pada galat 402 (PEMBAYARAN_DITOLAK): id transaksi yang tercatat GAGAL'
     ItemPesanan:
       type: object
       required:
@@ -183,6 +259,20 @@ components:
         dibuat_pada:
           type: string
           format: date-time
+    Simulasi:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - berhasil
+          - gagal
+          - lambat
+        detik:
+          type: number
+          minimum: 0
+          maximum: 30
+          description: Lama tunda pada mode lambat
   responses:
     TidakValid:
       description: Permintaan tidak valid

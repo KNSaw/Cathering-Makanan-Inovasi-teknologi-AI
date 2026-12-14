@@ -106,6 +106,29 @@ paths:
           description: Daftar menu
         '401':
           $ref: '#/components/responses/TidakBerwenang'
+    post:
+      summary: 'Admin: menambah menu baru'
+      operationId: tambahMenuGw
+      tags:
+      - admin
+      security: &id002
+      - bearerAuth: []
+      parameters: &id005
+      - &id003
+        $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Menu dibuat
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+        '403':
+          description: Bukan admin
   /v1/pesanan:
     post:
       summary: 'Meneruskan ke Pesanan: membuat pesanan (pelanggan_id diambil dari token)'
@@ -145,6 +168,23 @@ paths:
           $ref: '#/components/responses/Konflik'
         '503':
           $ref: '#/components/responses/TidakTersedia'
+    get:
+      summary: Daftar pesanan milik pengguna yang login (pelanggan_id dari token)
+      operationId: daftarPesananGw
+      tags:
+      - diteruskan
+      security: *id002
+      parameters:
+      - *id003
+      - name: status
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Daftar pesanan
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
   /v1/pesanan/{id}:
     get:
       summary: 'Meneruskan ke Pesanan: detail pesanan milik pengguna'
@@ -167,6 +207,100 @@ paths:
           $ref: '#/components/responses/TidakBerwenang'
         '404':
           $ref: '#/components/responses/TidakDitemukan'
+  /v1/pesanan/{id}/batal:
+    post:
+      summary: Membatalkan pesanan milik sendiri (pesanan orang lain dibalas 404)
+      operationId: batalGw
+      tags:
+      - diteruskan
+      security: *id002
+      parameters:
+      - *id003
+      - &id004
+        name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Pesanan dibatalkan
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '409':
+          $ref: '#/components/responses/Konflik'
+        '503':
+          $ref: '#/components/responses/TidakTersedia'
+  /v1/pesanan/{id}/status:
+    patch:
+      summary: 'Admin: mengubah status pengantaran (DIKEMAS, DIANTAR, DITERIMA)'
+      operationId: ubahStatusGw
+      tags:
+      - admin
+      security: *id002
+      parameters:
+      - *id003
+      - *id004
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - DIKEMAS
+                  - DIANTAR
+                  - DITERIMA
+      responses:
+        '200':
+          description: Status diperbarui
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+        '403':
+          description: Bukan admin
+        '409':
+          $ref: '#/components/responses/Konflik'
+  /v1/jadwal:
+    post:
+      summary: 'Admin: menjadwalkan menu pada tanggal tertentu dengan kuota'
+      operationId: jadwalGw
+      tags:
+      - admin
+      security: *id002
+      parameters: *id005
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Jadwal dibuat
+        '401':
+          $ref: '#/components/responses/TidakBerwenang'
+        '403':
+          description: Bukan admin
+  /metrics:
+    get:
+      summary: Metrik format Prometheus (jumlah dan durasi permintaan per rute)
+      operationId: metrics
+      tags:
+      - operasional
+      responses:
+        '200':
+          description: Teks metrik
+          content:
+            text/plain:
+              schema:
+                type: string
 components:
   schemas:
     Galat:
